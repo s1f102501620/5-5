@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5×5 ブロック落とし</title>
+<meta name="claude:search" content="5×5の盤面に縦棒・横棒・正方形のブロックを交互に落とす2人対戦の非不偏ゲーム。左は縦棒と正方形、右は横棒と正方形を使い、縦横4マス以上そろうと共有の消去回数を使って消える。完全読みのCPUとの対戦、2人対戦、CPU同士の観戦、各手の勝ち負けを示すヒント表示ができる。積み木風のブロックと黄色い筐体のパズルゲーム画面。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f4c430,#2b2208);--ink:light-dark(#1d1a12,#f6efd9);
+--case:light-dark(#232129,#121116);--well:#2f2c37;--slot:#3a3744;
+--panel:light-dark(#fff8e2,#3a2f10);--line:light-dark(#1d1a12,#f6efd9);
+--L:#2f6bff;--Ls:#86a9ff;--R:#ff4b2b;--Rs:#ff9e8a;--acc:light-dark(#1d1a12,#f4c430)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,44px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:400 clamp(32px,5vw,50px)/1.05 "Dela Gothic One",sans-serif;margin:0 0 6px}
+h2{font:400 clamp(24px,3vw,32px)/1.1 "Dela Gothic One",sans-serif;margin:0 0 14px}
+h3{font-size:18px;margin:18px 0 6px}
+p{margin:0 0 10px;max-width:68ch}
+.lead{font-size:17px;margin-bottom:18px}
+.game{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
+@media(max-width:820px){.game{grid-template-columns:minmax(0,1fr)}}
+.cab{background:var(--case);border-radius:28px;padding:clamp(12px,2.4vw,24px);box-shadow:0 14px 0 rgba(0,0,0,.28);position:relative}
+.cab .top{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#f6efd9;padding:0 6px 12px;flex-wrap:wrap}
+.who{display:flex;align-items:center;gap:8px;font-weight:800}
+.dot{width:16px;height:16px;border-radius:5px;display:inline-block}
+.rem{font-weight:800;background:#f4c430;color:#1d1a12;border-radius:999px;padding:4px 14px}
+svg#board{display:block;width:100%;height:auto;touch-action:manipulation;cursor:pointer;border-radius:16px}
+.eval{color:#f6efd9;padding:10px 6px 0;min-height:2.2em;font-size:15px}
+.over{position:absolute;inset:0;display:none;place-items:center;background:rgba(18,17,22,.72);border-radius:28px;text-align:center;color:#fff}
+.over.on{display:grid}
+.over b{display:block;font:400 clamp(32px,6vw,52px)/1.1 "Dela Gothic One",sans-serif;margin-bottom:6px}
+.side{display:grid;gap:16px}
+.card{background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:16px}
+.card h3{margin-top:0}
+.pieces{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+button,select{font:inherit;color:inherit}
+button{min-height:44px;border-radius:12px;border:2px solid var(--line);background:transparent;cursor:pointer;padding:6px 12px;font-weight:800}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--L);outline-offset:2px}
+button:disabled{opacity:.35;cursor:not-allowed}
+.pc{display:flex;align-items:center;gap:10px;justify-content:flex-start;text-align:start}
+.pc[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pc svg{flex:none}
+.cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.cols button{padding:4px 0;position:relative;line-height:1.1}
+.cols small{display:block;font-size:13px;font-weight:500}
+.cols .w{background:#1f9d55;color:#fff;border-color:#1f9d55}
+.cols .l{background:transparent;opacity:.75}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:grid;gap:4px;font-size:14px;font-weight:800}
+select{min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--panel);padding:6px 10px;font-size:16px}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px}
+.chk input{width:22px;height:22px}
+.log{max-height:180px;overflow:auto;margin:0;padding-left:1.6em;font-size:15px}
+.hint{font-size:14px;opacity:.8;margin:8px 0 0}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:24px}
+@media(max-width:820px){.rules{grid-template-columns:minmax(0,1fr)}}
+.rule{background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:16px;display:flex;gap:14px;align-items:center}
+.rule svg{flex:none}
+ol.steps{padding-left:1.3em;max-width:70ch}
+.res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0 20px}
+@media(max-width:600px){.res{grid-template-columns:minmax(0,1fr)}}
+.big{border-radius:18px;padding:18px;color:#fff}
+.big b{display:block;font:400 clamp(28px,4vw,40px)/1.1 "Dela Gothic One",sans-serif}
+.strat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:820px){.strat{grid-template-columns:minmax(0,1fr)}}
+a{color:inherit;font-weight:800}
+footer{font-size:14px;opacity:.85}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band">
+<div class="wrap">
+<h1>5×5 ブロック落とし</h1>
+<p class="lead">左（青）は<strong>縦棒</strong>、右（赤）は<strong>横棒</strong>、正方形は両者が使える。交互に真上から落とし、置けなくなった側の負け。</p>
+<div class="game">
+  <div class="cab" id="cab">
+    <div class="top">
+      <div class="who" id="who"></div>
+      <div class="rem" id="rem"></div>
+    </div>
+    <svg id="board" viewBox="0 0 316 316" role="img" aria-label="5×5の盤面"></svg>
+    <div class="eval" id="eval" aria-live="polite"></div>
+    <div class="over" id="over"><div><b id="overT"></b><p id="overS" style="margin:0 auto 14px"></p><button id="again" style="color:#fff;border-color:#fff">もう一度</button></div></div>
+  </div>
+  <div class="side">
+    <div class="card">
+      <h3 id="turnT">ブロックを選んで落とす</h3>
+      <div class="pieces" id="pieces"></div>
+      <div class="cols" id="cols"></div>
+      <p class="hint">盤面をクリック・タップでも落とせます。キー操作：← → で位置、↑ でブロック切替、Enter で落とす。</p>
+      <div class="row" style="margin-top:10px">
+        <button id="undo">1手戻す</button>
+        <button id="new">新しい対局</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>対局の設定</h3>
+      <div class="set">
+        <label>消去上限 r<select id="r"></select></label>
+        <label>対戦モード<select id="mode">
+          <option value="cpuR">CPUと対戦（自分が左）</option>
+          <option value="cpuL">CPUと対戦（自分が右）</option>
+          <option value="pvp">2人で対戦</option>
+          <option value="cvc">CPU同士を観戦</option>
+        </select></label>
+        <label>先手<select id="first"><option value="L">左が先手</option><option value="R">右が先手</option></select></label>
+        <label>CPUの強さ<select id="level">
+          <option value="max">最強（完全読み）</option>
+          <option value="mid">ふつう</option>
+          <option value="easy">よわい（でたらめ）</option>
+        </select></label>
+      </div>
+      <p class="chk" style="margin-top:12px"><input type="checkbox" id="hint"><label for="hint" style="display:inline;font-size:15px">ヒント：各手の勝ち負けと局面の勝者を表示</label></p>
+    </div>
+    <div class="card">
+      <h3>棋譜</h3>
+      <ol class="log" id="log"></ol>
+    </div>
+  </div>
+</div>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel);border-top:2px solid var(--line)">
+<div class="wrap">
+<h2>ルール</h2>
+<div class="rules" id="rules"></div>
+<ol class="steps">
+  <li>ブロックは回転せず、選んだ列の真上から落とす。底か既存のブロックに当たった位置で止まり、盤面からはみ出す手は打てない。</li>
+  <li>消去残数 r が正のとき、着手後に縦か横に4マス以上続いた部分を、色を問わずすべて同時に消す。各列を下へ詰めて r を1減らす。また揃えば連鎖して消える（5×5では1手で最大2連鎖）。r=0 では消えずに積むだけ。</li>
+  <li>自分の手番で置ける場所がなくなったプレイヤーの負け。</li>
+</ol>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>必勝戦略：消去を1回許すと勝者が入れ替わる</h2>
+<p>空の5×5盤面から始めると、どちらが先に打っても結果は同じになる。このゲームのCPUは全局面を読み切っており、下の結論を自分で確かめられる。</p>
+<div class="res">
+  <div class="big" style="background:var(--R)"><b>r = 0：右必勝</b>右は1〜3列目（または3〜5列目）に横棒を置く。</div>
+  <div class="big" style="background:var(--L)"><b>r ≥ 1：左必勝</b>r = 1, 2 なら左の初手は中央 V3、r ≥ 3 なら V2。</div>
+</div>
+<div class="strat">
+  <div>
+    <h3>なぜ逆転するのか</h3>
+    <p>高さ5 = 3 + 2 なので、縦棒は高さ1・2の列に重ねるだけで縦5マスを作り、単独で消去できる。横棒は幅3で、幅5の行を単独では埋められない。消去が使えると左だけが盤面を「掃除」できる。</p>
+    <h3>左の戦い方（r ≥ 3）</h3>
+    <p>初手 V2 のあと、右の7通りの手すべてに縦棒だけで応じる（S1・S3・H1 → V1、S2・S4 → V3、H2 → V4、H3 → V2）。盤面は必ず低い二値盤面に戻り、消去残数だけが減っていく。</p>
+  </div>
+  <div>
+    <h3>偶対核 (0,2,0,2,0) の応手</h3>
+    <p>列2・4に高さ2の柱が立つ形では、右の正方形 Si には同じ Si を返すと元の盤面へ厳密に戻る。H2 には V1、H1 には S3 → V4、H3 には S2 → V2 / S1。</p>
+    <h3>終盤（r = 0）</h3>
+    <p>消去がなくなったら、各列の空き高さのパリティを保ち、縦棒で右の横3列を分断して勝ち切る。</p>
+    <p>証明と検算コード：<a href="https://github.com/mui-1729/block-drop-research">mui-1729/block-drop-research</a></p>
+  </div>
+</div>
+</div>
+</section>
+
+<script src="engine.js"></script>
+<script>
+{
+const E = window.BlockDrop, W = 5, H = 5, C = 60, P = 8, G = 3;
+const NAME = { L: '左', R: '右' };
+const COLOR = { L: { V: 'var(--L)', S: 'var(--Ls)' }, R: { H: 'var(--R)', S: 'var(--Rs)' } };
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const svg = $('board');
+
+let st = { cfg: { r: 2, mode: 'cpuR', first: 'L', level: 'max', hint: false }, moves: [] };
+let g, sel = 'V', aim = 2, busy = false, timer = 0, nextId = 1;
+
+// ---- 盤面の状態（所有者つき）を棋譜から再構成 ----
+function fresh() {
+  return { board: 0, rem: st.cfg.r, turn: st.cfg.first, own: Array(25).fill(null), log: [] };
+}
+function compactOwn(own) {
+  const n = Array(25).fill(null);
+  for (let c = 0; c < W; c++) { let w = 0; for (let r = 0; r < H; r++) if (own[r * W + c]) n[(w++) * W + c] = own[r * W + c]; }
+  return n;
+}
+function commit(s, m, res) {
+  const info = { p: s.turn, t: m.type, id: nextId++ };
+  let clears = 0;
+  for (const step of res.steps) {
+    if (step.kind === 'place') for (let i = 0; i < 25; i++) { if (step.placed >>> i & 1) s.own[i] = info; }
+    if (step.kind === 'clear') { clears++; for (let i = 0; i < 25; i++) if (step.cleared >>> i & 1) s.own[i] = null; s.own = compactOwn(s.own); }
+  }
+  s.log.push({ p: s.turn, txt: m.type + (m.col + 1), clears, rem: res.rem });
+  s.board = res.board; s.rem = res.rem; s.turn = s.turn === 'L' ? 'R' : 'L';
+}
+function replay() {
+  g = fresh();
+  for (const m of st.moves) commit(g, m, E.applyMove(g.board, g.rem, m.type, m.col));
+}
+const isCpu = p => st.cfg.mode === 'cvc' || (st.cfg.mode === 'cpuR' && p === 'R') || (st.cfg.mode === 'cpuL' && p === 'L');
+const legal = () => E.legalMoves(g.board, g.turn);
+
+// ---- 描画 ----
+const ry = r => P + (H - 1 - r) * C;
+function rr(x, y, w, h, t) { // t = [tl,tr,br,bl]
+  const [a, b, c, d] = t;
+  return `M${x + a},${y}H${x + w - b}Q${x + w},${y} ${x + w},${y + b}V${y + h - c}Q${x + w},${y + h} ${x + w - c},${y + h}H${x + d}Q${x},${y + h} ${x},${y + h - d}V${y + a}Q${x},${y} ${x + a},${y}Z`;
+}
+function cellsSvg(cells, extra = '') {
+  const at = new Map(cells.map(o => [o.c + ',' + Math.round(o.r * 1000), o]));
+  const same = (o, dc, dr) => { const n = at.get((o.c + dc) + ',' + Math.round((o.r + dr) * 1000)); return n && n.id === o.id; };
+  let out = '';
+  for (const o of cells) {
+    const L = same(o, -1, 0), R = same(o, 1, 0), U = same(o, 0, 1), D = same(o, 0, -1);
+    const x = P + o.c * C + (L ? 0 : G), y = ry(o.r) + (U ? 0 : G);
+    const w = C - (L ? 0 : G) - (R ? 0 : G), h = C - (U ? 0 : G) - (D ? 0 : G), k = 9;
+    const t = [!L && !U ? k : 0, !R && !U ? k : 0, !R && !D ? k : 0, !L && !D ? k : 0];
+    const fill = o.flash ? '#fff' : COLOR[o.p][o.t];
+    if (o.ghost) { out += `<path d="${rr(x + 2, y + 2, w - 4, h - 4, t)}" fill="none" stroke="${fill}" stroke-width="3" stroke-dasharray="7 5" opacity=".9"/>`; continue; }
+    out += `<path d="${rr(x, y, w, h, t)}" fill="${fill}"/>`;
+    if (!o.flash) {
+      if (!D) out += `<path d="${rr(x, y + h - 7, w, 7, [0, 0, t[2], t[3]])}" fill="#000" opacity=".22"/>`;
+      if (!U) out += `<rect x="${x + 6}" y="${y + 4}" width="${w - 12}" height="4" rx="2" fill="#fff" opacity=".35"/>`;
+      const cx = P + o.c * C + C / 2, cy = ry(o.r) + C / 2;
+      out += `<circle cx="${cx}" cy="${cy + 1.5}" r="12" fill="#000" opacity=".18"/><circle cx="${cx}" cy="${cy}" r="12" fill="${fill}" stroke="#fff" stroke-opacity=".45" stroke-width="2.5"/>`;
+      if (o.t === 'S') out += `<rect x="${cx - 4}" y="${cy - 4}" width="8" height="8" rx="2" fill="#fff" opacity=".7"/>`;
+    }
+  }
+  return out + extra;
+}
+function boardCells(own) {
+  const cells = [];
+  for (let i = 0; i < 25; i++) if (own[i]) cells.push({ r: Math.floor(i / W), c: i % W, ...own[i] });
+  return cells;
+}
+function draw(cells, ghost) {
+  let s = `<rect width="316" height="316" rx="16" fill="var(--well)"/>`;
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++)
+    s += `<rect x="${P + c * C + G}" y="${ry(r) + G}" width="${C - 2 * G}" height="${C - 2 * G}" rx="9" fill="var(--slot)"/>`;
+  if (ghost) {
+    const x = P + ghost.col * C;
+    s += `<rect x="${x + 1}" y="${P}" width="${E.PIECES[ghost.type].w * C - 2}" height="${H * C}" rx="10" fill="#fff" opacity=".06"/>`;
+  }
+  s += cellsSvg(cells);
+  if (ghost && ghost.row >= 0) {
+    const pc = E.PIECES[ghost.type], col = COLOR[g.turn][ghost.type];
+    s += `<rect x="${P + ghost.col * C + G + 2}" y="${ry(ghost.row + pc.h - 1) + G + 2}" width="${pc.w * C - 2 * G - 4}" height="${pc.h * C - 2 * G - 4}" rx="9" fill="${col}" fill-opacity=".18" stroke="${col}" stroke-width="3" stroke-dasharray="7 5"/>`;
+  }
+  svg.innerHTML = s;
+}
+function aimFor(type) { return Math.max(0, Math.min(aim, W - E.PIECES[type].w)); }
+function humanTurn() { return !busy && !g.over && !isCpu(g.turn); }
+function render() {
+  const pcs = E.PLAYER_PIECES[g.turn];
+  if (!pcs.includes(sel)) sel = pcs[0];
+  const col = aimFor(sel);
+  const ghost = humanTurn() ? { type: sel, col, row: E.dropRow(g.board, sel, col) } : null;
+  draw(boardCells(g.own), ghost);
+  status();
+}
+function status() {
+  const t = g.turn;
+  $('who').innerHTML = `<span class="dot" style="background:var(--${t})"></span>${g.over ? '対局終了' : NAME[t] + 'の手番' + (isCpu(t) ? '（CPU）' : '')}`;
+  $('rem').textContent = `消去残数 r = ${g.rem}`;
+  // ブロック選択
+  const pcs = E.PLAYER_PIECES[t], human = humanTurn();
+  $('turnT').textContent = human ? `${NAME[t]}：ブロックを選んで落とす` : (g.over ? '対局終了' : `${NAME[t]}（CPU）が考え中…`);
+  $('pieces').innerHTML = pcs.map(p => {
+    const pc = E.PIECES[p], s = 9, fill = COLOR[t][p];
+    let ic = ''; for (const [dr, dc] of pc.cells) ic += `<rect x="${dc * s}" y="${(pc.h - 1 - dr) * s}" width="${s - 1}" height="${s - 1}" rx="2" fill="${fill}"/>`;
+    const nm = { V: '縦棒 V', H: '横棒 H', S: '正方形 S' }[p];
+    return `<button class="pc" data-p="${p}" aria-pressed="${p === sel}" ${human ? '' : 'disabled'}><svg width="${pc.w * s}" height="${pc.h * s}">${ic}</svg>${nm}</button>`;
+  }).join('');
+  let ev = null;
+  if (st.cfg.hint && human) ev = new Map(E.evaluateMoves(g.board, g.rem, t).map(m => [m.type + m.col, m.winning]));
+  const w = E.PIECES[sel].w;
+  $('cols').innerHTML = Array.from({ length: W - w + 1 }, (_, c) => {
+    const ok = E.dropRow(g.board, sel, c) >= 0, win = ev && ev.get(sel + c);
+    const cls = ev && ok ? (win ? 'w' : 'l') : '';
+    const lab = w === 1 ? `列${c + 1}` : `列${c + 1}–${c + w}`;
+    return `<button data-c="${c}" class="${cls}" ${human && ok ? '' : 'disabled'} title="${sel}${c + 1}（${lab}）">${sel}${c + 1}<small>${ev && ok ? (win ? '勝ち' : '負け') : lab}</small></button>`;
+  }).join('');
+  // 評価
+  let e = '';
+  if (g.over) e = `${NAME[g.winner]}の勝ち（${NAME[g.loser]}は置ける場所がない）`;
+  else if (st.cfg.hint) { const tw = E.wins(g.board, g.rem, t); e = `この局面は <strong>${NAME[tw ? t : (t === 'L' ? 'R' : 'L')]}の必勝</strong>（正しく打てば${tw ? '手番側' : '相手側'}が勝つ）`; }
+  else e = '空盤面の結論：r = 0 は右必勝、r ≥ 1 は左必勝';
+  $('eval').innerHTML = e;
+  // 棋譜
+  $('log').innerHTML = g.log.map(l => `<li><span class="dot" style="background:var(--${l.p});width:11px;height:11px"></span> ${NAME[l.p]} ${l.txt}${l.clears ? `　消去×${l.clears} → r = ${l.rem}` : ''}</li>`).join('') || '<li style="list-style:none;margin-left:-1.6em;opacity:.7">まだ着手はありません</li>';
+  $('log').scrollTop = 1e6;
+  $('undo').disabled = busy || st.cfg.mode === 'cvc' || !st.moves.length;
+  const ov = $('over');
+  ov.classList.toggle('on', !!g.over);
+  if (g.over) {
+    const youWin = st.cfg.mode.startsWith('cpu') ? !isCpu(g.winner) : null;
+    $('overT').textContent = youWin === null ? `${NAME[g.winner]}の勝ち` : (youWin ? 'あなたの勝ち！' : 'CPUの勝ち');
+    $('overS').textContent = `${NAME[g.loser]}はもう置ける場所がありません。`;
+  }
+}
+
+// ---- アニメーション ----
+const frame = () => new Promise(r => requestAnimationFrame(r));
+async function tween(ms, fn) {
+  if (reduce) { fn(1); return; }
+  const t0 = performance.now();
+  for (;;) { const k = Math.min(1, (performance.now() - t0) / ms); fn(k); if (k >= 1) break; await frame(); }
+}
+const sleep = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
+
+async function play(m) {
+  if (busy || g.over) return;
+  const res = E.applyMove(g.board, g.rem, m.type, m.col);
+  if (!res) return;
+  busy = true;
+  const info = { p: g.turn, t: m.type, id: nextId++ };
+  let own = g.own.slice();
+  const pc = E.PIECES[m.type].cells;
+  // 落下
+  const from = H + 0.2, to = res.row;
+  await tween(90 * (from - to), k => {
+    const y = from - (from - to) * (k * k);
+    draw(boardCells(own).concat(pc.map(([dr, dc]) => ({ r: y + dr, c: m.col + dc, ...info }))));
+  });
+  for (const [dr, dc] of pc) own[(res.row + dr) * W + m.col + dc] = info;
+  draw(boardCells(own));
+  // 消去と連鎖
+  for (const step of res.steps) {
+    if (step.kind !== 'clear') continue;
+    for (let b = 0; b < 3; b++) {
+      draw(boardCells(own).map(o => (step.cleared >>> (o.r * W + o.c) & 1) ? { ...o, flash: b % 2 === 0 } : o));
+      await sleep(130);
+    }
+    for (let i = 0; i < 25; i++) if (step.cleared >>> i & 1) own[i] = null;
+    const moves = [];
+    for (let c = 0; c < W; c++) { let w = 0; for (let r = 0; r < H; r++) if (own[r * W + c]) { moves.push({ c, r0: r, r1: w, o: own[r * W + c] }); w++; } }
+    await tween(220, k => draw(moves.map(v => ({ r: v.r0 + (v.r1 - v.r0) * k, c: v.c, ...v.o }))));
+    own = compactOwn(own);
+  }
+  nextId--; // commit で同じ id を使い直す
+  st.moves.push(m);
+  commit(g, m, res);
+  busy = false;
+  checkOver();
+  render();
+  snap();
+  schedule();
+}
+function checkOver() {
+  if (!legal().length) { g.over = true; g.loser = g.turn; g.winner = g.turn === 'L' ? 'R' : 'L'; }
+}
+function cpuMove() {
+  const ms = E.evaluateMoves(g.board, g.rem, g.turn);
+  const lv = st.cfg.level, pick = a => a[Math.floor(Math.random() * a.length)];
+  if (lv === 'easy' || (lv === 'mid' && Math.random() < 0.35)) return pick(ms);
+  const win = ms.filter(m => m.winning);
+  return pick(win.length ? win : ms);
+}
+function schedule() {
+  clearTimeout(timer);
+  if (g.over || !isCpu(g.turn)) return;
+  timer = setTimeout(() => play(cpuMove()), st.cfg.mode === 'cvc' ? 700 : 550);
+}
+
+// ---- 操作 ----
+function newGame() {
+  clearTimeout(timer); busy = false; st.moves = []; nextId = 1; aim = 2;
+  replay(); checkOver(); render(); snap(); schedule();
+}
+function undo() {
+  if (busy || !st.moves.length) return;
+  clearTimeout(timer);
+  st.moves.pop();
+  if (st.cfg.mode.startsWith('cpu')) {
+    while (st.moves.length) { nextId = 1; replay(); if (!isCpu(g.turn)) break; st.moves.pop(); }
+  }
+  nextId = 1; replay(); checkOver(); render(); snap(); schedule();
+}
+function syncCfg() { for (const k of ['r', 'mode', 'first', 'level']) $(k).value = st.cfg[k]; $('hint').checked = st.cfg.hint; }
+function readCfg() {
+  st.cfg = { r: +$('r').value, mode: $('mode').value, first: $('first').value, level: $('level').value, hint: $('hint').checked };
+}
+$('r').innerHTML = Array.from({ length: 10 }, (_, i) => `<option value="${i}">${i} 回${i === 0 ? '（消去なし）' : ''}</option>`).join('');
+for (const k of ['r', 'mode', 'first', 'level']) $(k).addEventListener('change', () => { readCfg(); newGame(); });
+$('hint').addEventListener('change', () => { readCfg(); render(); snap(); });
+$('new').addEventListener('click', newGame);
+$('again').addEventListener('click', newGame);
+$('undo').addEventListener('click', undo);
+$('pieces').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sel = b.dataset.p; render(); } });
+$('cols').addEventListener('click', e => { const b = e.target.closest('button'); if (b && humanTurn()) play({ type: sel, col: +b.dataset.c }); });
+$('cols').addEventListener('pointerover', e => { const b = e.target.closest('button'); if (b && humanTurn()) { aim = +b.dataset.c; renderBoardOnly(); } });
+function renderBoardOnly() { const col = aimFor(sel); draw(boardCells(g.own), humanTurn() ? { type: sel, col, row: E.dropRow(g.board, sel, col) } : null); }
+function colAt(e) {
+  const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 316 - P;
+  return Math.round(x / C - E.PIECES[sel].w / 2);
+}
+svg.addEventListener('pointermove', e => { if (!humanTurn()) return; const c = Math.max(0, Math.min(W - E.PIECES[sel].w, colAt(e))); if (c !== aimFor(sel)) { aim = c; renderBoardOnly(); } });
+svg.addEventListener('click', e => {
+  if (!humanTurn()) return;
+  aim = Math.max(0, Math.min(W - E.PIECES[sel].w, colAt(e)));
+  if (E.dropRow(g.board, sel, aim) >= 0) play({ type: sel, col: aim }); else render();
+});
+addEventListener('keydown', e => {
+  if (!humanTurn() || /SELECT|INPUT/.test(e.target.tagName)) return;
+  const w = E.PIECES[sel].w;
+  if (e.key === 'ArrowLeft') { aim = Math.max(0, aimFor(sel) - 1); render(); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { aim = Math.min(W - w, aimFor(sel) + 1); render(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { const p = E.PLAYER_PIECES[g.turn]; sel = p[(p.indexOf(sel) + 1) % p.length]; render(); e.preventDefault(); }
+  else if ((e.key === 'Enter' || e.key === 'ArrowDown') && e.target.tagName !== 'BUTTON') { const c = aimFor(sel); if (E.dropRow(g.board, sel, c) >= 0) play({ type: sel, col: c }); e.preventDefault(); }
+});
+$('rules').innerHTML = [
+  ['V', 'L', '縦棒 V', '高さ3・幅1。左（青）だけが使える。'],
+  ['H', 'R', '横棒 H', '高さ1・幅3。右（赤）だけが使える。'],
+  ['S', 'L', '正方形 S', '2×2。両者が使える（置いた側の色で淡く表示）。'],
+].map(([t, p, n, d]) => {
+  const pc = E.PIECES[t], cells = pc.cells.map(([dr, dc]) => ({ r: dr, c: dc, p, t, id: 1 }));
+  const vbW = pc.w * C + 2 * P, vbH = pc.h * C + 2 * P;
+  return `<div class="rule"><svg width="${pc.w * 26 + 8}" height="${pc.h * 26 + 8}" viewBox="0 ${(H - pc.h) * C} ${vbW} ${vbH}">${cellsSvg(cells)}</svg><div><strong>${n}</strong><br>${d}</div></div>`;
+}).join('');
+
+function snap() { window.claude?.hot?.snapshot?.(() => ({ cfg: st.cfg, moves: st.moves })); }
+function start(d) {
+  if (d && d.cfg) st = { cfg: { ...st.cfg, ...d.cfg }, moves: Array.isArray(d.moves) ? d.moves : [] };
+  syncCfg(); nextId = 1; replay(); checkOver(); render(); snap(); schedule();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
